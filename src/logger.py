@@ -21,18 +21,24 @@ from datetime import datetime
 from pathlib import Path
 
 # ============ 配置 ============
-LOG_DATE = datetime.now().strftime('%Y%m%d')
-
 # 日志目录 - 统一使用当前文件(parent)同级目录的 logs/
 # 容器内: /app/webapp.py -> /app/logs/
 # 宿主机: src/webapp.py -> src/logs/
 LOG_DIR = str(Path(__file__).parent / 'logs')
 Path(LOG_DIR).mkdir(parents=True, exist_ok=True)
 
-LOG_FILE = os.path.join(LOG_DIR, f"{LOG_DATE}.log")
-
 
 _log_fallback_done = False
+
+
+def _log_file_for(now: datetime) -> str:
+    """按给定时刻的日期解析日志文件路径，日志文件按写入日期命名"""
+    return os.path.join(LOG_DIR, f"{now.strftime('%Y%m%d')}.log")
+
+
+def _current_log_file() -> str:
+    """当前日期对应的日志文件路径"""
+    return _log_file_for(datetime.now())
 
 
 def print_safe(text: str) -> None:
@@ -59,9 +65,11 @@ def log(message: str, level: str = "INF") -> None:
         message: 日志消息
         level: 日志级别 (INFO/SUCCESS/ERROR/WARNING/DEBUG)
     """
-    global LOG_FILE, LOG_DIR, _log_fallback_done
-    
-    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+    global LOG_DIR, _log_fallback_done
+
+    now = datetime.now()
+    timestamp = now.strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+    log_file = _log_file_for(now)
     
     # 读取当前任务名（由 task_wrapper 通过环境变量注入）
     task_name = os.environ.get("LITECRON_TASK_NAME", "")
@@ -77,7 +85,7 @@ def log(message: str, level: str = "INF") -> None:
     
     # 输出到文件
     try:
-        with open(LOG_FILE, 'a', encoding='utf-8') as f:
+        with open(log_file, 'a', encoding='utf-8') as f:
             for line in lines:
                 f.write(f"{timestamp} [{level}]{task_part} {line}\n")
     except Exception as e:
@@ -86,11 +94,10 @@ def log(message: str, level: str = "INF") -> None:
             try:
                 Path(fallback_dir).mkdir(parents=True, exist_ok=True)
                 LOG_DIR = fallback_dir
-                LOG_FILE = os.path.join(LOG_DIR, f"{LOG_DATE}.log")
                 _log_fallback_done = True
                 warn_msg = f"{timestamp} [WAR] 日志目录不可用，降级到 {LOG_DIR}"
                 print(warn_msg, flush=True)
-                with open(LOG_FILE, 'a', encoding='utf-8') as f:
+                with open(_log_file_for(now), 'a', encoding='utf-8') as f:
                     f.write(warn_msg + '\n')
             except Exception as fallback_e:
                 print(f"{timestamp} [ERR] 日志降级也失败: {fallback_e}", flush=True)
@@ -127,23 +134,23 @@ def log_debug(message: str) -> None:
 # ============ 辅助函数 ============
 
 def log_reset() -> None:
-    """重置/清空日志文件"""
+    """重置/清空当前日期的日志文件"""
     try:
-        with open(LOG_FILE, 'w', encoding='utf-8') as f:
+        with open(_current_log_file(), 'w', encoding='utf-8') as f:
             f.write('')
     except Exception as e:
         print(f"[ERROR] 无法清空日志文件: {e}")
 
 
 def log_path() -> str:
-    """获取日志文件路径"""
-    return LOG_FILE
+    """获取当前日期对应的日志文件路径"""
+    return _current_log_file()
 
 
 def log_size() -> int:
-    """获取日志文件大小（字节）"""
+    """获取当前日期日志文件的大小（字节）"""
     try:
-        return os.path.getsize(LOG_FILE)
+        return os.path.getsize(_current_log_file())
     except (OSError, FileNotFoundError):
         return 0
 

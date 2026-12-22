@@ -14,11 +14,14 @@
 
 # ============ 配置 ============
 LOG_DIR="${LOG_DIR:-/app/logs}"
-LOG_DATE="$(date '+%Y%m%d')"
-LOG_FILE="${LOG_DIR}/${LOG_DATE}.log"
 
 # 确保日志目录存在
 mkdir -p "$LOG_DIR"
+
+# 当前日期对应的日志文件路径（按写入日期命名，不缓存）
+_current_log_file() {
+    echo "${LOG_DIR}/$(date '+%Y%m%d').log"
+}
 
 # ============ 核心日志函数 ============
 
@@ -27,13 +30,17 @@ mkdir -p "$LOG_DIR"
 log() {
     local message="$1"
     local level="${2:-INFO}"
-    local timestamp
-    timestamp=$(date '+%Y-%m-%d %H:%M:%S.%3N')
+    local stamp log_date timestamp log_file
+    # 时间戳与文件名取自同一次日期采样，避免跨午夜错位
+    stamp=$(date '+%Y%m%d %Y-%m-%d %H:%M:%S.%3N')
+    log_date="${stamp%% *}"
+    timestamp="${stamp#* }"
+    log_file="${LOG_DIR}/${log_date}.log"
 
     local formatted="${timestamp} [${level}] ${message}"
 
     # 同时输出到文件和控制台
-    echo "$formatted" | tee -a "$LOG_FILE"
+    echo "$formatted" | tee -a "$log_file"
 }
 
 # INFO 级别
@@ -65,24 +72,26 @@ log_debug() {
 
 # ============ 辅助函数 ============
 
-# 重置/清空日志文件
+# 重置/清空当前日期的日志文件
 log_reset() {
-    : > "$LOG_FILE"
+    : > "$(_current_log_file)"
 }
 
-# 获取日志文件路径
+# 获取当前日期对应的日志文件路径
 log_path() {
-    echo "$LOG_FILE"
+    _current_log_file
 }
 
-# 获取日志文件大小
+# 获取当前日期日志文件的大小
 log_size() {
-    if [ -f "$LOG_FILE" ]; then
-        stat -c%s "$LOG_FILE" 2>/dev/null || stat -f%z "$LOG_FILE" 2>/dev/null || echo "0"
+    local log_file
+    log_file=$(_current_log_file)
+    if [ -f "$log_file" ]; then
+        stat -c%s "$log_file" 2>/dev/null || stat -f%z "$log_file" 2>/dev/null || echo "0"
     else
         echo "0"
     fi
 }
 
-# 导出供子进程使用
-export LOG_FILE LOG_DIR LOG_DATE
+# 导出供子进程使用（仅目录；日志文件名按写入日期现算，不导出）
+export LOG_DIR
