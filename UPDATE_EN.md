@@ -4,6 +4,16 @@
 
 This file covers releases from `v1.6.0` onward; for earlier changes, refer to the git history and GitHub Releases.
 
+## v1.9.1
+
+### Changed
+
+- Added Apple and Android home screen icons to the WebUI: adding the site to a phone's home screen now shows the transparent-background green clock icon named `LiteCron`
+
+### Fixed
+
+- Fixed log files being pinned to the date the process started, which kept writing to the startup-day file after midnight; WebUI and entrypoint logs now land in the file named for each record's write date, switching to the new day's file without restarting the container or WebUI
+
 ## v1.9.0
 
 ### Added
